@@ -131,7 +131,7 @@ async function restoreWarmupSession() {
   );
 }
 
-async function runPipeline(prompt) {
+async function runPipeline(prompt, attachment) {
   try {
     await fs.mkdir(LOG_DIR, { recursive: true });
     console.log("Cloning repository...");
@@ -141,10 +141,20 @@ async function runPipeline(prompt) {
       await restoreWarmupSession();
     }
 
+    if (attachment) {
+      const ext = path.extname(attachment.originalname) || ".png";
+      const refPath = path.join(REPO_DIR, `_devloyed_reference${ext}`);
+      await fs.writeFile(refPath, attachment.buffer);
+      console.log(`Attachment saved: _devloyed_reference${ext}`);
+    }
+
     console.log("Running Gemini CLI...");
     const resultFile = path.join(REPO_DIR, ".devloyed-result.json");
+    const attachmentLine = attachment
+      ? `\nThe user also attached an image as visual reference. Read the file "_devloyed_reference${path.extname(attachment.originalname) || ".png"}" in the repo root to see it.`
+      : "";
     const geminiPrompt = [
-      `You are modifying a codebase. The user requested: "${prompt}"`,
+      `You are modifying a codebase. The user requested: "${prompt}"${attachmentLine}`,
       `Make the minimal changes needed to implement this request.`,
       `Do not delete or break existing functionality.`,
       `Do NOT run git commit or git push. Only make the file changes.`,

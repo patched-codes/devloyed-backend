@@ -1,15 +1,23 @@
 const express = require("express");
 const cors = require("cors");
+const multer = require("multer");
 const { warmup, runPipeline } = require("./pipeline");
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
 const API_KEY = process.env.API_KEY;
 
-app.post("/request", async (req, res) => {
-  const { prompt, apiKey } = req.body;
+app.post("/request", upload.single("attachment"), async (req, res) => {
+  const prompt = req.body.prompt;
+  const apiKey = req.body.apiKey;
+  const attachment = req.file || null;
 
   if (!prompt) {
     return res.status(400).json({ error: "prompt is required" });
@@ -20,7 +28,10 @@ app.post("/request", async (req, res) => {
   }
 
   try {
-    const { commitId, transcript, deployUrl } = await runPipeline(prompt);
+    const { commitId, transcript, deployUrl } = await runPipeline(
+      prompt,
+      attachment,
+    );
     res.json({ commitId, transcript, deployUrl });
   } catch (err) {
     console.error("Pipeline failed:", err);
