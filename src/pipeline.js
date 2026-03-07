@@ -237,7 +237,12 @@ async function runPipeline(prompt, attachment) {
     console.log(`Deployed to Vercel: ${deployUrl}`);
 
     console.log(`Done. Commit: ${commitId}`);
-    return { commitId, transcript, deployUrl };
+    return {
+      commitId,
+      commitMessage: result.commitMessage,
+      transcript,
+      deployUrl,
+    };
   } finally {
     await fs.rm(REPO_DIR, { recursive: true, force: true }).catch(() => {});
   }

@@ -28,11 +28,9 @@ app.post("/request", upload.single("attachment"), async (req, res) => {
   }
 
   try {
-    const { commitId, transcript, deployUrl } = await runPipeline(
-      prompt,
-      attachment,
-    );
-    res.json({ commitId, transcript, deployUrl });
+    const { commitId, commitMessage, transcript, deployUrl } =
+      await runPipeline(prompt, attachment);
+    res.json({ commitId, commitMessage, transcript, deployUrl });
   } catch (err) {
     console.error("Pipeline failed:", err);
     res
