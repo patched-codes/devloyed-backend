@@ -35,7 +35,9 @@ app.post("/request", upload.single("attachment"), async (req, res) => {
     res.json({ commitId, transcript, deployUrl });
   } catch (err) {
     console.error("Pipeline failed:", err);
-    res.status(500).json({ error: err.message });
+    res
+      .status(500)
+      .json({ error: err.message, transcript: err.transcript || null });
   }
 });
 

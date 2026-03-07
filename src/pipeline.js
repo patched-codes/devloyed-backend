@@ -68,8 +68,6 @@ async function cloneRepo() {
   await fs.rm(REPO_DIR, { recursive: true, force: true }).catch(() => {});
   await run("git", [
     "clone",
-    "--depth",
-    "1",
     "--branch",
     MAIN_BRANCH,
     getAuthenticatedRepoUrl(),
@@ -155,7 +153,7 @@ async function runPipeline(prompt, attachment) {
       : "";
     const geminiPrompt = [
       `You are modifying a codebase. The user requested: "${prompt}"${attachmentLine}`,
-      `Make the minimal changes needed to implement this request.`,
+      `Make the minimal changes needed to implement this request. Keep it simple, don't overthink.`,
       `Do not delete or break existing functionality.`,
       `Do NOT run git commit or git push. Only make the file changes.`,
       `When you are done, write a JSON file at: ${resultFile}`,
@@ -165,8 +163,16 @@ async function runPipeline(prompt, attachment) {
       `Example: {"files": ["src/app.js", "README.md"], "commitMessage": "Add welcome banner to homepage"}`,
     ].join("\n");
 
-    const geminiArgs = ["-y", "-p", geminiPrompt, "-o", "stream-json"];
-    if (warmupSessionContent) {
+    const geminiArgs = [
+      "-y",
+      "-p",
+      geminiPrompt,
+      "-o",
+      "stream-json",
+      "-m",
+      "gemini-3-flash-preview",
+    ];
+    if (warmupSessionContent && !attachment) {
       geminiArgs.push("--resume", "1");
     }
 
@@ -186,18 +192,25 @@ async function runPipeline(prompt, attachment) {
       const raw = await fs.readFile(resultFile, "utf-8");
       result = JSON.parse(raw);
     } catch {
-      throw new Error(
+      const err = new Error(
         "Gemini did not produce a valid .devloyed-result.json file",
       );
+      err.transcript = transcript;
+      throw err;
     }
 
     if (!result.files?.length) {
-      throw new Error("Gemini reported no changed files");
+      const err = new Error("Gemini reported no changed files");
+      err.transcript = transcript;
+      throw err;
     }
 
     console.log("Committing and pushing...");
     await run("git", ["add", ...result.files], { cwd: REPO_DIR });
     await run("git", ["commit", "-m", result.commitMessage], {
+      cwd: REPO_DIR,
+    });
+    await run("git", ["pull", "--rebase", "origin", MAIN_BRANCH], {
       cwd: REPO_DIR,
     });
     await run("git", ["push", "origin", MAIN_BRANCH], { cwd: REPO_DIR });
@@ -207,7 +220,7 @@ async function runPipeline(prompt, attachment) {
     });
     const commitId = stdout.trim();
 
-    console.log("Building and deploying to Vercel...");
+    console.log("Deploying to Vercel...");
     const vercelEnv = {
       ...process.env,
       VERCEL_ORG_ID,
@@ -215,15 +228,9 @@ async function runPipeline(prompt, attachment) {
     };
     const vercelToken = ["--token", VERCEL_TOKEN];
 
-    await run("npm", ["install"], { cwd: REPO_DIR, timeout: 300_000 });
-    await run("vercel", ["build", "--prod", "--yes", ...vercelToken], {
-      cwd: REPO_DIR,
-      timeout: 300_000,
-      env: vercelEnv,
-    });
     const { stdout: deployOut } = await run(
       "vercel",
-      ["deploy", "--prebuilt", "--prod", ...vercelToken],
+      ["deploy", "--prod", "--yes", ...vercelToken],
       { cwd: REPO_DIR, timeout: 300_000, env: vercelEnv },
     );
     const deployUrl = deployOut.trim();
